@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Joc de curses</title>
+<meta name="robots" content="noindex">
+<!-- three.js 0.188, la versión de las notas. Se carga de internet: no hay nada instalado. -->
+<link rel="preload" href="lletra/dinish.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="lletra/lletra.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.188.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/"}}</script>
+<style>
+  :root { --fosc: #101419; --vidre: rgb(16 20 25 / .84); --clar: #f6f2e7; --suau: #c3c7c6; --linia: #48505a; --vermell: #e23b2e; --groc: #ffc91f }
+  html { font-size: clamp(14px, 1.65vmin, 24px) } /* todo crece con la pantalla */
+  * { box-sizing: border-box }
+  [hidden] { display: none !important }
+  ::selection { background: var(--groc); color: var(--fosc) }
+  body { margin: 0; overflow: hidden; background: #a9cfe6; color: var(--clar); font: 1rem/1.35 DINish, Bahnschrift, "DIN Alternate", "Roboto Condensed", Roboto, "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; scrollbar-color: var(--linia) transparent }
+  button { font: inherit; cursor: pointer }
+  :focus-visible { outline: 3px solid var(--groc); outline-offset: 3px }
+  #joc { position: fixed; inset: 0; width: 100%; height: 100%; display: block }
+  .hud { z-index: 1 } #avis, #pocaBenzina, #contraria, #compte, .franja, aside, #obreMillores { z-index: 2 } /* por encima del borde rojo */
+  body.portada .hud { visibility: hidden } body.portada #obreMillores { display: none }
+
+  /* Vueltas y tiempos */
+  #dalt { position: fixed; left: 1.2rem; top: 1.2rem; display: grid; grid-auto-flow: column; background: var(--vidre); pointer-events: none; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 1.1rem), calc(100% - 1.1rem) 100%, 0 100%) }
+  #dalt .voltes { background: var(--clar); color: var(--fosc); padding: .55rem .9rem .5rem; display: grid; align-content: center; justify-items: center; line-height: 1 }
+  #dalt .voltes small { font-size: 1rem } #dalt .voltes div { font-size: 1.5rem; margin-top: .15rem } #volta, #lloc { font-size: 3.1rem; font-weight: 700 } #dalt #caixaLloc { background: var(--groc); min-width: 6.2rem }
+  #dalt .rellotges { padding: .55rem 1.7rem .7rem 1rem } #temps { font-size: 2.2rem; font-weight: 600; line-height: 1.1; min-width: 5.2em }
+  #dalt dl { display: grid; grid-template-columns: auto auto; gap: 0 .9rem; margin: .2rem 0 0; justify-content: start } #filaVolta { display: contents } #dalt dt { color: var(--suau) } #dalt dd { margin: 0; text-align: right }
+
+  /* Reloj de abajo a la derecha */
+  #rellotge { position: fixed; right: 1.1rem; bottom: 1.1rem; width: 18.5rem; height: 18.5rem; pointer-events: none }
+  .esfera { fill: var(--vidre) } .aro { fill: none; stroke: var(--linia); stroke-width: 1.5 } .aro.actiu { stroke: var(--groc); stroke-width: 4 }
+  .ratlla { stroke: var(--clar); stroke-width: 1.6 } .ratlla.gran { stroke-width: 3.4 } .ratlla.vermella { stroke: var(--vermell) }
+  .xifra { fill: var(--clar); font-size: 17px; text-anchor: middle } .xifra.vermella { fill: #ff7a6e }
+  .zonaRoja { fill: none; stroke: var(--vermell); stroke-width: 9; opacity: .55 } .barrido { fill: none; stroke: var(--clar); stroke-width: 36; opacity: .09 }
+  .agulla { fill: var(--vermell) } .velocitat { fill: #fff; font-size: 72px; font-weight: 700; text-anchor: middle; letter-spacing: -2px } .unitat { fill: var(--suau); font-size: 17px; text-anchor: middle }
+  .marxa { fill: var(--groc); font-size: 27px; font-weight: 700; text-anchor: middle }
+  .canal, .gas, .carrega { fill: none; stroke-width: 13 } .canal { stroke: #3a424b } .gas { stroke: var(--clar) } .carrega { stroke: var(--groc) }
+  .icona { fill: none; stroke: var(--clar); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round } .peu { fill: #fff; font-size: 20px; font-weight: 600 }
+  .poca .gas { stroke: var(--vermell) } .poca .litres { fill: #ff8a7f }
+
+  /* Minimapa */
+  #mapa { position: fixed; left: 1.2rem; bottom: 1.2rem; width: 21rem; pointer-events: none; overflow: visible }
+  #mapa path { fill: none; stroke-linejoin: round; stroke-linecap: round } #mapa .vora { stroke: var(--vidre); stroke-width: calc(34 * var(--e)) } #mapa .via { stroke: #aeb4b6; stroke-width: calc(11 * var(--e)) }
+  #mapa .recta { stroke: var(--groc); stroke-width: calc(13 * var(--e)); stroke-linecap: butt } #mapa .meta { stroke: #fff; stroke-width: calc(6 * var(--e)); stroke-linecap: butt }
+  #mapa .bido { fill: var(--vermell); stroke: var(--fosc); stroke-width: 3 } #mapa .rival { stroke: var(--fosc); stroke-width: calc(4 * var(--e)) } #mapa .cotxe { fill: #fff; stroke: var(--fosc); stroke-width: 5; paint-order: stroke }
+
+  /* Avisos */
+  #compte { position: fixed; inset: 16% 0 auto; text-align: center; font-size: 11rem; font-weight: 700; line-height: 1; text-shadow: 0 .4rem 1.6rem rgb(0 0 0 / .55); pointer-events: none } #compte.text { font-size: 3rem }
+  #avis { position: fixed; top: 1.2rem; left: 50%; transform: translateX(-50%); background: var(--vidre); padding: .5rem 1.5rem; font-size: 2rem; font-weight: 600; pointer-events: none; text-align: center; white-space: nowrap }
+  #contraria { position: fixed; top: 42%; left: 50%; transform: translateX(-50%); background: #c42a20; color: #fff; padding: .8rem 1.8rem; font-size: 2.8rem; font-weight: 600; pointer-events: none; white-space: nowrap }
+  /* Poca gasolina: cartel centrado y borde rojo que late, para verlo sin dejar de mirar la pista */
+  #pocaBenzina { position: fixed; top: 25%; left: 50%; transform: translateX(-50%); display: grid; text-align: center; background: #c42a20; color: #fff; padding: .6rem 1.6rem .7rem; pointer-events: none; white-space: nowrap }
+  #pocaTitol { font-size: 2.1rem; line-height: 1.15 } #pocaBido { font-size: 1.4rem }
+  #vora { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 24px rgb(216 50 42 / .85); animation: batega 1.1s ease-in-out infinite alternate }
+  @keyframes batega { from { opacity: .3 } to { opacity: 1 } }
+  @media (prefers-reduced-motion: reduce) { #vora { animation: none; opacity: .8 } }
+  #carregant { position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; background: var(--fosc); color: var(--clar); font-size: 2.2rem }
+
+  /* Portada y final: franja inferior, para no tapar el coche */
+  .franja { position: fixed; inset: auto 0 0; background: rgb(16 20 25 / .9); padding: 1.7rem max(1.6rem, 6vw) 1.9rem }
+  .franja h1 { margin: 0 0 1.1rem; font-size: 2.9rem; line-height: 1.05; font-weight: 700; text-wrap: balance }
+  .tecles { display: grid; grid-template-columns: repeat(auto-fit, minmax(15.5rem, 1fr)); gap: .75rem 1.6rem; margin: 0; padding: 0; list-style: none; font-size: 1.15rem } .tecles li { display: flex; align-items: center; gap: .7rem }
+  kbd { font: inherit; font-weight: 600; background: var(--clar); color: var(--fosc); padding: .16rem .6rem; border-radius: 3px; min-width: 2.2rem; text-align: center; white-space: nowrap }
+  .llegenda { margin: 1.1rem 0 0; color: var(--suau); display: flex; flex-wrap: wrap; gap: .3rem 1.6rem } .llegenda i { display: inline-block; width: 1.5rem; height: .55rem; background: var(--groc); margin-right: .5rem } .llegenda i.bid { width: .75rem; height: .75rem; border-radius: 50%; background: var(--vermell); vertical-align: -.05rem }
+  #final .fila { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 3.5rem } #final h1 { margin: 0 0 .3rem; font-size: 1.9rem } #totalFinal { font-size: 5rem; font-weight: 700; line-height: .95 }
+  #voltesFinal { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 2.2rem; font-size: 1.15rem; color: var(--suau) } #voltesFinal b { display: block; font-size: 1.9rem; color: var(--clar); font-weight: 600; line-height: 1.15 } #voltesFinal .millor, #voltesFinal .millor b { color: var(--groc) }
+  #final p { margin: .5rem 0 0; font-size: 1.15rem; color: var(--suau) } #final .accions { margin-top: 1.1rem; align-items: center; font-size: 1.25rem } #puntsFinal { font-size: 2.1rem; font-weight: 700; color: var(--groc); line-height: 1.2 } #puntsFinal:empty { display: none }
+  #taula { list-style: none; margin: 0; padding: 0; flex: 1 1 34rem; max-width: 52rem; display: grid; grid-template: repeat(4, auto) / 1fr 1fr; grid-auto-flow: column; gap: .1rem 2.4rem; font-size: 1.2rem }
+  #taula li { display: grid; grid-template-columns: 1.2rem .9rem 1fr auto 1.8rem; gap: .7rem; align-items: center; padding: .28rem .5rem; border-bottom: 1px solid var(--linia) } #taula i { width: .9rem; height: .9rem; border-radius: 50% } #taula .nom { white-space: nowrap } #final .fila { align-items: start } #taula .hora { color: var(--suau) } #taula b { text-align: right } #taula .jo { background: var(--clar); color: var(--fosc) } #taula .jo i { box-shadow: 0 0 0 2px var(--fosc) } #taula .jo .hora { color: inherit }
+  @media (max-width: 760px) { #taula { grid-template: none / 1fr; grid-auto-flow: row } }
+
+  #taula.sensePunts li { grid-template-columns: 1.2rem .9rem 1fr auto } #taula.sensePunts b { display: none }
+
+  /* Clasificación: las filas cambian de sitio deslizándose. --i es el puesto (0 a 7) */
+  #classifica { position: fixed; inset: 0; z-index: 4; background: rgb(16 20 25 / .93); display: grid; grid-template-columns: minmax(20rem, 30rem) minmax(0, 46rem); justify-content: center; align-content: center; gap: 1.5rem 5rem; padding: 2rem 4vw }
+  #classifica h1 { margin: 0 0 1rem; font-size: 3.2rem; line-height: 1.04; text-wrap: balance } #classificaText { margin: 0 0 1.8rem; font-size: 1.3rem; color: var(--suau); text-wrap: pretty } #classifica .boto { width: auto; margin: 0; padding: .7rem 1.6rem; font-size: 1.3rem }
+  #classificaCap { margin: 0 .9rem .4rem 0; text-align: right; color: var(--suau) } #classificaLlista { --alt: 4rem; list-style: none; margin: 0; padding: 0; position: relative; height: calc(8 * var(--alt)) }
+  #classificaLlista li { position: absolute; inset: 0 0 auto; height: calc(var(--alt) - .35rem); transform: translateY(calc(var(--i) * var(--alt))); transition: transform .85s cubic-bezier(.2, .8, .2, 1); display: grid; grid-template-columns: 2.2rem 3rem 1.1rem 1fr auto 7.5rem; gap: .9rem; align-items: center; padding: 0 .9rem; background: #1d242c; font-size: 1.6rem }
+  #classificaLlista .num { font-weight: 700; font-size: 1.9rem } #classificaLlista i { width: 1.1rem; height: 1.1rem; border-radius: 50% } #classificaLlista b { text-align: right; font-size: 1.9rem } #classificaLlista .suma { color: var(--groc); font-weight: 600 } #classificaLlista .canvi { font-size: 1.1rem; color: var(--suau); white-space: nowrap } #classificaLlista .canvi.puja { color: var(--groc) }
+  #classificaLlista .jo { background: var(--clar); color: var(--fosc) } #classificaLlista .jo i { box-shadow: 0 0 0 2px var(--fosc) } #classificaLlista .jo .suma, #classificaLlista .jo .canvi, #classificaLlista .jo .canvi.puja { color: inherit }
+  #classificaText { transition: opacity .4s } #classifica.mou:not(.sumat) #classificaText { opacity: 0 } /* el resultado, cuando ya se han movido las filas */
+  #classifica:not(.mou) li { grid-template-columns: 2.2rem 1.1rem 1fr 7.5rem } #classifica:not(.mou) :is(.canvi, .suma) { display: none }
+  @media (prefers-reduced-motion: reduce) { #classificaLlista li { transition: none } }
+  @media (max-width: 900px) { #classifica { grid-template-columns: minmax(0, 1fr); gap: .8rem; padding: 1.2rem } #classifica h1 { font-size: 2rem; margin-bottom: .4rem } #classificaText { margin-bottom: .8rem } #classificaLlista { --alt: 3rem } #classificaLlista li { grid-template-columns: 1.6rem 2.4rem 1rem 1fr auto 5.6rem; gap: .5rem; font-size: 1.2rem } #classificaLlista .num, #classificaLlista b { font-size: 1.4rem } }
+
+  /* Podio */
+  #podi { position: fixed; inset: auto 0 0; z-index: 4; padding: 5rem 6vw 2rem; background: linear-gradient(transparent, rgb(16 20 25 / .92) 45%); display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem 3rem } #podi h1 { margin: 0; font-size: 3.4rem; line-height: 1.05; text-wrap: balance } #podi p { margin: .4rem 0 0; font-size: 1.3rem; color: var(--clar) } #podi .boto { width: auto; margin: 0; padding: .7rem 1.6rem; font-size: 1.3rem }
+
+  .grafics { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin-top: 1.2rem; font-size: 1.15rem } .grafics > span { min-width: 4.4rem } .grafics + .grafics { margin-top: .6rem } .grafics small { color: var(--suau); font-size: 1rem } .qualitat { display: flex; flex-wrap: wrap; gap: .4rem } .qualitat .boto { width: auto; margin: 0; padding: .35rem 1rem } .boto[aria-pressed=true] { background: var(--clar); border-color: var(--clar); color: var(--fosc); font-weight: 600 }
+  .accions { display: flex; flex-wrap: wrap; gap: .7rem } .accions .boto { width: auto; margin: 0; padding: .6rem 1.6rem; font-size: 1.2rem }
+
+  /* Paneles de la derecha */
+  aside { position: fixed; right: 1.2rem; top: 1.2rem; width: 27rem; max-width: calc(100vw - 2rem); max-height: calc(100vh - 2.4rem); overflow: auto; background: rgb(16 20 25 / .93); padding: 1rem 1.3rem 1.1rem }
+  aside h2 { margin: 0 0 .7rem; font-size: 1.7rem; line-height: 1.1 }
+  body:has(aside:not([hidden])) #rellotge { right: auto; left: 1.1rem } body:has(aside:not([hidden])) #mapa { bottom: auto; top: 12rem; width: 17rem }
+  .boto { display: block; width: 100%; padding: .55rem 1rem; margin-top: .5rem; border: 1px solid var(--suau); background: transparent; color: var(--clar) } .boto:hover { background: #2b333c } .boto.fort { background: var(--groc); border-color: var(--groc); color: var(--fosc); font-weight: 600 } .boto.fort:hover { background: #ffd95c }
+  #obreMillores { position: fixed; right: 1.2rem; top: 1.2rem; font-size: 1.2rem; font-weight: 600; padding: .6rem 1.2rem; border: 0; background: var(--groc); color: var(--fosc) } #obreMillores:hover { background: #ffd95c } body:has(aside:not([hidden])) #obreMillores { display: none }
+
+  /* Mejoras: nombre, para qué sirve, diez niveles y qué da el siguiente */
+  .millora { padding: .5rem 0 .55rem; border-top: 1px solid var(--linia) } .millora header { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.3rem; font-weight: 600 } .millora output { color: var(--groc) }
+  .millora p { margin: .05rem 0 .4rem; color: var(--suau) } .millora .dades { margin: .35rem 0 0; color: var(--clar) } .millora .dades span { color: var(--groc) }
+  .millora input { appearance: none; display: block; width: 100%; height: 1.05rem; margin: 0; cursor: pointer; background: linear-gradient(90deg, var(--groc) calc(var(--n) * 10%), #3a424b 0); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 3px), transparent 0 10%) }
+  .millora input::-webkit-slider-thumb { appearance: none; width: 1px; height: 1.05rem } .millora input::-moz-range-thumb { width: 1px; height: 1.05rem; border: 0; background: transparent } .millora:focus-within { outline: 2px solid var(--groc); outline-offset: 2px } .millora input:focus-visible { outline: 0 }
+  #totes { display: grid; grid-template-columns: auto repeat(4, 1fr); gap: .5rem; align-items: center; margin-top: .3rem; padding-top: .8rem; border-top: 1px solid var(--linia) } #totes .boto { margin: 0; padding: .4rem 0 }
+
+  /* Monedas: icono y cuenta durante la carrera */
+  .moneda { width: 1.15em; height: 1.15em; vertical-align: -.2em; flex: none } #caixaMonedes { position: fixed; left: 1.2rem; top: 8.3rem; display: flex; align-items: center; gap: .5rem; background: var(--vidre); padding: .3rem .9rem .3rem .7rem; font-size: 1.5rem; font-weight: 600; pointer-events: none } #caixaMonedes.plena { background: var(--groc); color: var(--fosc) }
+
+  /* Garaje de la partida: el coche a la izquierda y las cinco mejoras a la derecha */
+  #garatge { position: fixed; inset: 0; z-index: 3; display: grid; grid-template-columns: 1fr auto; pointer-events: none } #garatge.carregant::before { content: 'Obrint el garatge…'; position: absolute; left: 1.8rem; bottom: 1.6rem; font-size: 1.4rem }
+  #garatgeCap { align-self: start; justify-self: start; margin: 1.4rem; padding: 1rem 1.5rem 1.1rem; background: var(--vidre); max-width: 34rem } #garatgeCap h1 { margin: 0; font-size: 2.6rem; line-height: 1.05 } #garatgeCap p { margin: .15rem 0 0; font-size: 1.15rem } #garatgeAvis { color: var(--groc); text-wrap: pretty }
+  #garatgeFets { list-style: none; margin: .8rem 0 .7rem; padding: 0; display: flex; gap: 1.5rem } #garatgeFets li { color: var(--suau) } #garatgeFets b { display: block; font-size: 1.2rem; color: var(--clar) } #garatgeFets .millor b { color: var(--groc) } #garatgeFets .ara, #garatgeFets .ara b { color: #fff }
+  #taulell { pointer-events: auto; width: 33rem; max-width: 100vw; height: 100vh; display: flex; flex-direction: column; background: rgb(16 20 25 / .93); padding: 1.1rem 1.5rem 1.3rem } #taulell > header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-bottom: .7rem } #taulell h2 { margin: 0; font-size: 1.7rem; line-height: 1.1 }
+  .saldo { display: flex; align-items: center; gap: .45rem; font-size: 1.15rem; white-space: nowrap } .saldo strong { font-size: 2.2rem; line-height: 1 } .saldo .moneda { width: 1.9rem; height: 1.9rem }
+  #peces { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column } .peca { flex: 1 0 auto; display: grid; grid-template-columns: 1fr 9.6rem; column-gap: 1.2rem; align-content: center; padding: .4rem 0; border-top: 1px solid var(--linia) }
+  .peca header { display: flex; justify-content: space-between; align-items: baseline } .peca h3 { margin: 0; font-size: 1.35rem; line-height: 1.2 } .niv { color: var(--suau) } .peca p { margin: 0; line-height: 1.28 } .peca .per { color: var(--suau) } .peca .dades { grid-column: 1 / -1 } .peca .dades b { color: var(--groc); font-weight: 400 }
+  .deu { display: grid; grid-template-columns: repeat(10, 1fr); gap: 3px; margin: .3rem 0 .35rem } .deu i { height: .8rem; background: #56606b } .deu .ple { background: var(--groc) } .deu .nou { background: #fff } .deu .tancat { height: .22rem; align-self: end; background: #3a424b }
+  .compra { grid-column: 2; grid-row: 1 / 4; align-self: center; display: grid; gap: .35rem } .compra .boto { margin: 0; padding: .5rem .4rem; white-space: nowrap } .compra .mes { display: flex; justify-content: center; align-items: center; gap: .4rem } .compra .menys { padding: .22rem; border-color: var(--linia) } .compra .mes:disabled { background: transparent; border-color: var(--linia); color: var(--suau); cursor: default; font-weight: 400 }
+  #taulell .corre { margin: .8rem 0 0; padding: .8rem; font-size: 1.45rem }
+  /* Diseño del coche: las partes arriba y una sola paleta abajo, siempre a la vista */
+  .pestanyes { display: flex; gap: 1.6rem } .pestanyes button { border: 0; background: none; color: var(--suau); padding: .1rem 0 .25rem; font-size: 1.7rem; line-height: 1.1; font-weight: 700; border-bottom: 3px solid transparent } .pestanyes button:hover { color: var(--clar) } .pestanyes button[aria-pressed=true] { color: var(--clar); border-color: var(--groc) } #taulell > header { min-height: 3.1rem }
+  .fulla { flex: 1; min-height: 0; display: flex; flex-direction: column } .cosDisseny { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--linia); padding: .9rem 4px .8rem; margin: 0 -4px } .cosDisseny h3 { margin: 1.3rem 0 .5rem; font-size: 1.35rem; line-height: 1.2 }
+  .cosDisseny .base { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1.2rem } .cosDisseny .base .fila:first-child { grid-column: 1 / -1 } .cosDisseny .fila { display: flex; align-items: center; gap: .7rem } .cosDisseny .fila > span { min-width: 4.4rem; font-size: 1.15rem } .cosDisseny .fila .segments { flex: 1 }
+  .segments { display: flex } .segments button { flex: 1; min-height: 2.3rem; padding: 0 .9rem; border: 1px solid var(--linia); background: transparent; color: var(--clar) } .segments button + button { border-left: 0 }
+  .capes { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem 1.2rem } .capa { display: flex } .capa button:first-child { flex: 1; min-height: 2.3rem; padding: 0 .8rem; text-align: left; border: 1px solid var(--linia); border-right: 0; background: transparent; color: var(--clar) }
+  .segments button:hover, .capa button:first-child:hover, .logos button:hover { background: #2b333c } .segments button[aria-pressed=true], .capa button:first-child[aria-pressed=true], .logos button[aria-pressed=true] { background: var(--clar); border-color: var(--clar); color: var(--fosc); font-weight: 600 }
+  .mostra { flex: none; width: 3.1rem; height: 2.3rem; padding: 0; border: 1px solid var(--suau); background: var(--c) } .mostra.buida { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--linia) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px)); border-color: var(--linia) } .mostra:disabled { cursor: default } .mostra[aria-pressed=true]:not(:disabled) { position: relative; border: 2px solid var(--fosc); outline: 3px solid var(--groc); outline-offset: -1px }
+  .numero { width: 3.1rem; height: 2.3rem; padding: 0; text-align: center; font: inherit; font-size: 1.3rem; font-weight: 700; color: var(--clar); caret-color: var(--groc); background: transparent; border: 1px solid var(--suau); border-radius: 0 } .numero::placeholder { color: var(--suau); font-weight: 400 }
+  .cosDisseny .titol { display: flex; align-items: center; gap: .7rem; margin: 1.3rem 0 .5rem } .titol h3 { margin: 0 auto 0 0 }
+  .logos { display: grid; grid-template-columns: repeat(7, 1fr); gap: .45rem } .logos button { height: 3.3rem; padding: 0; display: grid; place-items: center; border: 1px solid var(--linia); background: transparent; color: var(--clar) } .logos i { width: 2.7rem; height: 2.7rem; background: currentColor; mask: center / contain no-repeat } .logos .ample { grid-column: span 2 } .logos .ample i { width: 6.4rem }
+  .dock { padding: .7rem 0 .2rem; border-top: 1px solid var(--linia) } .dock p { margin: 0 0 .5rem; color: var(--suau) } .dock b { color: var(--clar); font-weight: 600 } .paleta { display: grid; grid-template-columns: repeat(9, 1fr); gap: .4rem } .paleta .color { height: 2.1rem; padding: 0; border: 1px solid rgb(246 242 231 / .35); background: var(--c) } .paleta .color:hover { border-color: var(--clar) } .paleta [aria-pressed=true], .paleta .actiu { border: 2px solid var(--fosc); outline: 3px solid var(--groc); outline-offset: -1px }
+  .altre { grid-column: span 2; height: 2.1rem; display: flex; align-items: center; justify-content: center; gap: .4rem; border: 1px solid var(--suau); cursor: pointer; white-space: nowrap } .altre:hover { background: #2b333c } .altre:focus-within { outline: 3px solid var(--groc) } .altre input { width: 1.5rem; height: 1.5rem; padding: 0; border: 0; background: none; cursor: pointer }
+  .eines { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; margin-top: .7rem } .eines .boto { margin: 0; padding: .4rem } .eines .boto:disabled { color: #8d949a; border-color: var(--linia); background: transparent; cursor: default }
+  #garatge > .musica { position: absolute; left: 1.4rem; bottom: 1.4rem; width: auto; margin: 0; padding: .35rem 1rem; background: var(--vidre); pointer-events: auto } #garatge > .musica[aria-pressed=true] { background: var(--clar) } #garatge.carregant > .musica { display: none }
+  @media (max-width: 800px) { #garatge > .musica { display: none } #garatge { grid-template: auto 1fr / 1fr } #taulell { align-self: end; width: 100vw; height: 58vh } #garatgeCap { margin: 0; max-width: none; width: 100% } }
+
+  #comptador { position: fixed; z-index: 9; bottom: 0; left: 50%; transform: translateX(-50%); padding: .1rem .8rem; background: var(--fosc); color: var(--groc); font-size: 1rem; white-space: nowrap; pointer-events: none }
+
+  /* Portada: la partida manda; la carrera libre, más pequeña */
+  .entrada { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .8rem 3rem; margin-bottom: 1.2rem } .franja .entrada h1 { margin: 0 } .entrada p { margin: .2rem 0 0; font-size: 1.2rem; color: var(--suau) } .grafics .boto.corre { width: auto; margin: 0; padding: .35rem 1.2rem }
+  #guany { margin: .4rem 0 0; font-size: 1.4rem; font-weight: 600; color: var(--clar) } #final p#guany { color: var(--clar); font-size: 1.4rem }
+
+</style>
+</head>
+<body class="portada">
+<canvas id="joc"></canvas>
+
+<div id="dalt" class="hud">
+  <div class="voltes" id="caixaLloc"><small>Posició</small><div><span id="lloc">8</span>/8</div></div>
+  <div class="voltes"><small id="voltaNom">Volta</small><div><span id="volta">1</span><span id="voltesTotal">/3</span></div></div>
+  <div class="rellotges"><div id="temps"></div><dl><div id="filaVolta"><dt>Aquesta volta</dt><dd id="voltaActual"></dd></div><dt id="millorNom">Millor volta</dt><dd id="millor"></dd></dl></div>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="moneda" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#d99a00"/><circle cx="12" cy="12" r="9.6" fill="#ffc91f"/><circle cx="12" cy="12" r="6.9" fill="none" stroke="#b87f00" stroke-width="1.5"/><path d="M12 7.600v8.800" stroke="#b87f00" stroke-width="2.400" stroke-linecap="round"/></symbol></svg>
+<div id="caixaMonedes" class="hud" hidden><svg class="moneda" aria-hidden="true"><use href="#moneda"/></svg><span id="comptaMonedes"></span></div>
+<svg id="mapa" class="hud" role="img" aria-label="Mapa del circuit"></svg>
+<svg id="rellotge" class="hud" role="img" aria-label="Velocitat, benzina i turbo"></svg>
+
+<div id="carregant" role="status">Carregant el circuit…</div>
+<div id="compte" aria-live="polite"></div>
+<div id="vora" hidden></div>
+<div id="pocaBenzina" role="status" hidden><strong id="pocaTitol"></strong><span id="pocaBido"></span></div>
+<div id="avis" hidden></div>
+<div id="contraria" hidden>Direcció contrària</div>
+
+<section id="portada" class="franja">
+  <div class="entrada"><div><h1 id="titolPortada"></h1><p id="resumPartida"></p></div><div class="accions"><button id="juga" class="boto fort"></button><button id="repeteix" class="boto" hidden>Repeteix la final</button><button id="veuPodi" class="boto" hidden>Mira el podi</button><button id="nova" class="boto" hidden>Partida nova</button></div></div>
+  <ul class="tecles">
+    <li><kbd>Fletxes</kbd><span>o <kbd>WASD</kbd> per conduir</span></li>
+    <li><kbd>Majúscules</kbd> turbo</li>
+    <li><kbd>Esc</kbd> pausa</li>
+    <li><kbd>R</kbd> tornar a la pista (2 s aturat)</li>
+    <li><kbd>C</kbd> canviar de cotxe (cursa lliure)</li>
+    <li><kbd>M</kbd> provar millores (cursa lliure)</li>
+    <li><kbd>N</kbd> llevar o posar el so</li>
+  </ul>
+  <p class="llegenda"><span><i></i>Al mapa, rectes bones per al turbo</span><span><i class="bid"></i> Bidons de benzina</span></p>
+  <div class="grafics"><span>Lliure</span><div class="qualitat circuits"></div><div class="qualitat curses filaCursa"></div><button id="lliure" class="boto corre">Corre sense partida</button></div>
+  <div class="grafics"><span>Gràfics</span><div class="qualitat nivells"></div></div>
+  <div class="grafics"><span>So</span><div class="qualitat volums"></div><div class="qualitat"><button class="boto musica">Música als menús</button></div></div>
+</section>
+
+<section id="pausa" class="franja" hidden>
+  <h1>Pausa</h1>
+  <div class="accions"><button id="continua" class="boto fort">Continua (Esc)</button><button id="torna" class="boto">Torna a començar la cursa</button><button id="surt" class="boto">Surt al menú</button></div>
+  <div class="grafics nomesLliure"><span>Circuit</span><div class="qualitat circuits"></div></div>
+  <div class="grafics filaCursa nomesLliure"><span>Cursa</span><div class="qualitat curses"></div><small class="cotxeProva"></small></div>
+  <div class="grafics"><span>So</span><div class="qualitat volums"></div><small>Amb la tecla N es lleva i es posa</small></div>
+  <div class="grafics"><span>Gràfics</span><div class="qualitat nivells"></div><small>Canviar els gràfics torna a començar la cursa</small></div>
+</section>
+
+<section id="final" class="franja" hidden>
+  <div class="fila"><div><h1 id="titolFinal">Cursa acabada</h1><div id="totalFinal"></div><div id="puntsFinal"></div><p id="guany" hidden></p></div><ol id="taula" hidden></ol><ul id="voltesFinal"></ul></div>
+  <p id="millorFinal"></p>
+  <div class="accions"><button id="seguent" class="boto fort" hidden></button><button id="altre" class="boto" hidden>Dona el temps per bo</button><span id="enterFinal"><kbd>Enter</kbd> per tornar a córrer</span></div>
+</section>
+
+<section id="classifica" hidden>
+  <div><h1 id="classificaTitol"></h1><p id="classificaText"></p><button id="classificaSeguent" class="boto fort"></button></div>
+  <div><p id="classificaCap"></p><ol id="classificaLlista"></ol></div>
+</section>
+
+<section id="podi" hidden><div><h1 id="podiTitol"></h1><p id="podiText"></p></div><button id="podiSeguent" class="boto fort"></button></section>
+
+<section id="garatge" hidden>
+  <div id="garatgeCap"><h1 id="garatgeCursa"></h1><p id="garatgeGp"></p><ol id="garatgeFets"></ol><p id="garatgeAvis"></p></div>
+  <button class="boto musica">Música</button>
+  <div id="taulell">
+    <header><div class="pestanyes"><button id="pMillores">Millores</button><button id="pDisseny">Disseny</button></div><div id="saldoCaixa" class="saldo" role="status"><svg class="moneda" aria-hidden="true"><use href="#moneda"/></svg><strong id="saldo"></strong><span id="saldoText"></span></div></header>
+    <div id="cosMillores" class="fulla"><div id="peces"></div><button id="corre" class="boto fort corre"></button></div>
+    <div id="cosDisseny" class="fulla" hidden></div>
+  </div>
+</section>
+
+<button id="obreMillores">Millores (M)</button>
+
+<aside id="millores" hidden>
+  <h2>Prova les millores</h2>
+  <div id="barres"></div>
+  <div id="totes"><span>Totes al nivell</span></div>
+  <button id="tancaMillores" class="boto fort">Tanca (M)</button>
+</aside>
+<script type="module" src="js/principal.js"></script>
+</body>
+</html>
